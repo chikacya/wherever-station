@@ -87,4 +87,4 @@ Morph 开启后可在普通表单选择 ChaCha20（默认）或 AES‑128‑CTR�
 
 批次提交后目标版本写入持久化记录，刷新页面或返回进度时保持不变；运行中不能更改目标。已是目标版本或版本更高的实例跳过，不批量降级。后端同时验证目标是否属于最新两个版本，不仅限制下拉框。
 
-Morph 默认使用 Full 档位。Core 只掩码部分数据，两端必须使用相同档位和算法。Vector 使用 `morph=1&grade=core`，Anywhere 分享链接使用 `morph=2`，原生 AJSON 使用 `morph: true` 和 `grade: "core"`。要降级到不支持 Core 的内核，需先切回 Full。
+Morph 默认使用 Full 档位。Core 只掩码部分数据，两端必须使用相同档位和算法。Vector 和 Anywhere 链接统一使用 `morph=1&grade=core`，导入仍兼容旧的 `morph=2`。原生 AJSON 使用 `morph: true` 和 `grade: "core"`。要降级到不支持 Core 的内核，需先切回 Full。

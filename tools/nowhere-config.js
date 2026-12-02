@@ -49,7 +49,7 @@ function decodeNowhereConfig(values) {
   input.extensionEnvironment = Object.fromEntries(Object.entries(values).filter(([key]) => /^NOW(?:HERE)?_[A-Z0-9_]+$/.test(key) && !managedNames.has(key) && key !== 'NOWHERE_PORTAL'));
   return input;
 }
-// Anywhere share links encode Core as morph=2. The native CLI uses grade=core.
+// Accept legacy Anywhere links that encoded Core as morph=2.
 function parseNowhereMorph(query) {
   const mode = query.get('morph') ?? '1';
   const explicitGrade = query.get('grade');
@@ -61,18 +61,18 @@ function parseNowhereMorph(query) {
   return { morph: mode === '0' ? 0 : 1, grade };
 }
 
-function anywhereNowhereUri(uri) {
+function normalizeNowhereShareUri(uri) {
   if (!String(uri).startsWith('nowhere://')) return uri;
   try {
     const parsed = new URL(uri);
     if (parseNowhereMorph(parsed.searchParams).grade !== 'core') return uri;
-    if (parsed.searchParams.get('morph') === '2' && !parsed.searchParams.has('grade')) return uri;
-    parsed.searchParams.set('morph', '2');
-    parsed.searchParams.delete('grade');
+    if (parsed.searchParams.get('morph') === '1' && parsed.searchParams.get('grade') === 'core') return uri;
+    parsed.searchParams.set('morph', '1');
+    parsed.searchParams.set('grade', 'core');
     return parsed.toString();
   } catch (_) {
     return uri;
   }
 }
 
-module.exports = { decodeNowhereConfig, parseNowhereMorph, anywhereNowhereUri };
+module.exports = { decodeNowhereConfig, parseNowhereMorph, normalizeNowhereShareUri };

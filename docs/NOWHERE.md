@@ -77,4 +77,4 @@ Verified prereleases are labelled and may be selected manually. Batch updates of
 
 Batch targets are validated server-side and persisted with the batch. Running batches cannot change target; reloads retain it. Instances already at or above the selected version are skipped, so batch updates never downgrade them.
 
-Full is the default Morph grade. Core masks selected bytes and requires matching settings at both ends. Vector uses `morph=1&grade=core`, Anywhere share links use `morph=2`, and native AJSON uses `morph: true` with `grade: "core"`. The grade and cipher are independent. A Core instance must switch to Full before downgrading to a runtime without Core support.
+Full is the default Morph grade. Core masks selected bytes and requires matching settings at both ends. Vector and Anywhere share links use `morph=1&grade=core`. Legacy `morph=2` links are accepted on import. Native AJSON uses `morph: true` with `grade: "core"`. The grade and cipher are independent. A Core instance must switch to Full before downgrading to a runtime without Core support.

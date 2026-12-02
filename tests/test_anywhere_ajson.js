@@ -92,8 +92,9 @@ test('Core Morph renders to Anywhere links and native AJSON without losing the p
   assert.equal(p.morph,true);
  }
  const pin='b'.repeat(64);
- const exported=new URL(ajsonProxy({...node,uri:node.uri+'&pin='+pin},cleanAjsonSettings()).link);
- assert.equal(exported.searchParams.get('morph'),'2');
- assert.equal(exported.searchParams.has('grade'),false);
+ const exported=new URL(ajsonProxy({...node,uri:base+'&morph=2&pin='+pin},cleanAjsonSettings()).link);
+ assert.equal(exported.searchParams.get('morph'),'1');
+ assert.equal(exported.searchParams.get('grade'),'core');
+ assert.equal(exported.searchParams.get('cipher'),'aes');
  assert.equal(exported.searchParams.get('pin'),pin);
 });

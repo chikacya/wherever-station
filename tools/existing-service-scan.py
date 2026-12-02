@@ -518,7 +518,7 @@ def discover_nowhere(unit, candidates, reviews):
     params = {"net": "tcp" if tcp_port else "udp", "morph": values.get("NOWHERE_MORPH_VALUE") or portal_query.get("morph") or "1"}
     grade = portal_query.get("grade") or values.get("NOWHERE_GRADE_VALUE") or "full"
     if grade == "core" and params["morph"] == "1":
-        params["morph"] = "2"
+        params["grade"] = "core"
     cipher = portal_query.get("cipher") or values.get("NOWHERE_CIPHER_VALUE") or "chacha"
     if cipher != "chacha":
         params["cipher"] = cipher

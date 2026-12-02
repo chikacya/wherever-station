@@ -89,7 +89,8 @@ const envValues = Object.fromEntries(corePlan.environment.trim().split("\n").map
 }));
 assert.equal(decode(envValues).grade, "core");
 assert.equal(new URL(envValues.NOWHERE_PORTAL).searchParams.get("grade"), "core");
-assert.equal(new URL(corePlan.links.anywhere[0].uri).searchParams.get("morph"), "2");
+assert.equal(new URL(corePlan.links.anywhere[0].uri).searchParams.get("morph"), "1");
+assert.equal(new URL(corePlan.links.anywhere[0].uri).searchParams.get("grade"), "core");
 assert.equal(new URL(corePlan.links.vector[0].uri).searchParams.get("grade"), "core");
 assert.equal(new URL(corePlan.links.vector[0].uri).searchParams.get("morph"), "1");
 assert.throws(() => planManagedNowhere({ ...aesInput, grade: "core" }), /Core Morph/);

@@ -16,7 +16,7 @@ const { managedSingBoxInput } = require(path.join(__dirname, "tools/managed-sing
 const { buildCertificateCommand, certificateId: newCertificateId, planCertificateAsset } = require(path.join(__dirname, "tools/certificate-manager"));
 const { operationStore } = require(path.join(__dirname, "tools/operation-store"));
 const { managedTaskTracker } = require(path.join(__dirname, "tools/managed-task-tracker"));
-const { decodeNowhereConfig, parseNowhereMorph, anywhereNowhereUri } = require(path.join(__dirname, "tools/nowhere-config"));
+const { decodeNowhereConfig, parseNowhereMorph, normalizeNowhereShareUri } = require(path.join(__dirname, "tools/nowhere-config"));
 const { buildInstanceStatus, buildServiceStatus } = require(path.join(__dirname, "tools/instance-status"));
 const { buildConnectivityCommand, parseConnectivityOutput } = require(path.join(__dirname, "tools/connectivity-check"));
 const { createSuiProvider, normalizeSuiBaseUrl } = require(path.join(__dirname, "tools/provider-s-ui"));
@@ -846,7 +846,7 @@ function nodeFingerprint(node) {
       if (normalized.port) normalized.port = String(Number(normalized.port));
       return `vmess:${JSON.stringify(normalized)}`;
     }
-    const url = new URL(anywhereNowhereUri(node.uri)); url.hash = ""; url.hostname = url.hostname.toLowerCase();
+    const url = new URL(normalizeNowhereShareUri(node.uri)); url.hash = ""; url.hostname = url.hostname.toLowerCase();
     const entries = [...url.searchParams.entries()].sort(([leftKey, leftValue], [rightKey, rightValue]) => leftKey.localeCompare(rightKey) || leftValue.localeCompare(rightValue));
     url.search = "";
     for (const [key, value] of entries) url.searchParams.append(key, value);
@@ -1024,13 +1024,9 @@ function render(nodes, subscription, format) {
     }
     for (const group of groups) visit(group);
   }
-  const raw = nodes.map((node) => node.uri).join("\n") + "\n";
+  const raw = nodes.map((node) => normalizeNowhereShareUri(node.uri)).join("\n") + "\n";
   if (format === "raw") return { body: raw, type: "text/plain; charset=utf-8" };
-  if (format === "anywhere") {
-    const links = nodes.map(node => anywhereNowhereUri(node.uri)).join("\n") + "\n";
-    return { body: Buffer.from(links, "utf8").toString("base64"), type: "text/plain; charset=utf-8" };
-  }
-  if (format === "base64") return { body: Buffer.from(raw, "utf8").toString("base64"), type: "text/plain; charset=utf-8" };
+  if (["base64", "anywhere"].includes(format)) return { body: Buffer.from(raw, "utf8").toString("base64"), type: "text/plain; charset=utf-8" };
   if (format === "loon") return { body: renderLoon(nodes, subscription), type: "text/plain; charset=utf-8" };
   if (format === "mihomo") return { body: renderMihomo(nodes, subscription), type: "text/yaml; charset=utf-8" };
   if (format === "sing-box") return { body: renderSingBox(nodes, subscription), type: "application/json; charset=utf-8" };

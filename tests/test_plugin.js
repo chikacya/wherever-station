@@ -461,7 +461,10 @@ assert(methods.get('proxyConsole:prepareManagedNowhereAction')({instanceId:prelu
 const coreNativeUri = "nowhere://" + "a".repeat(32) + "@station.example:2078?morph=1&grade=core";
 const coreNode = { id: "core-node", protocol: "nowhere", name: "Core node", uri: coreNativeUri };
 assert.equal(sandbox.parseNode(coreNode).grade, "core");
-const coreAnywhereLink = Buffer.from(sandbox.render([coreNode], {}, "anywhere").body, "base64").toString().trim();
-assert.equal(new URL(coreAnywhereLink).searchParams.get("morph"), "2");
-assert.equal(sandbox.nodeFingerprint(coreNode), sandbox.nodeFingerprint({ ...coreNode, uri: coreAnywhereLink }));
-assert.equal(sandbox.render([coreNode], {}, "raw").body.trim(), coreNativeUri);
+const legacyCoreNode = { ...coreNode, uri: coreNativeUri.replace("morph=1&grade=core", "morph=2") };
+for (const format of ["raw", "base64", "anywhere"]) {
+  const body = sandbox.render([legacyCoreNode], {}, format).body;
+  const link = format === "raw" ? body : Buffer.from(body, "base64").toString();
+  assert.equal(link.trim(), coreNativeUri);
+}
+assert.equal(sandbox.nodeFingerprint(coreNode), sandbox.nodeFingerprint(legacyCoreNode));

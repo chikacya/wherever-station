@@ -111,8 +111,8 @@ function buildNW3ClientLink(input, scheme = "vector") {
   const morph = integer(input.morph ?? 1, "morph", 0, 1);
   const cipher = resolveMorphCipher(input, morph);
   const grade = resolveMorphGrade(input, morph);
-  const query = new URLSearchParams({ morph: grade === "core" && scheme === "nowhere" ? "2" : String(morph) });
-  if (grade === "core" && scheme === "vector") query.set("grade", grade);
+  const query = new URLSearchParams({ morph: String(morph) });
+  if (grade === "core") query.set("grade", grade);
   if (cipher === "aes") query.set("cipher", cipher);
   if (scheme === "nowhere") query.set("net", carrier);
   else query.set("in", text(input.vectorSocks || "127.0.0.1:1080", "Vector ingress"));

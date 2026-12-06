@@ -66,7 +66,7 @@ state = methods.get("proxyConsole:recordCertificateResult")({ operationId: certI
 assert.equal(state.certificates.find((item) => item.id === certificateAsset.id).status, "warning");
 const managedDefaults = methods.get("proxyConsole:newManagedNowhereValues")();
 assert(/^nw-[a-f0-9]{24}$/.test(managedDefaults.id)); assert(/^[a-f0-9]{32}$/.test(managedDefaults.key));
-assert.equal(managedDefaults.version, "v3.5.0");
+assert.equal(managedDefaults.version, "v3.6.1");
 const managedInput = { ...managedDefaults, name: "托管 Nowhere", machineId, publicHost: "managed.example.com", listenHost: "127.0.0.1", port: 52077, client: "anywhere", network: "mix", tls: 1, morph: 1 };
 const nowhereCertificatePreview = methods.get("proxyConsole:previewManagedNowhere")({ input: { ...managedInput, certificateAssetId: certificateAsset.id } });
 assert.equal(nowhereCertificatePreview.certificate.mode, "existing");
@@ -431,14 +431,17 @@ let batchState=methods.get('proxyConsole:createManagedNowhereDraft')({input:batc
 const batchInstance=batchState.managedInstances.find(i=>i.id===batchFixture.id);
 batchInstance.version='v3.0.0';batchInstance.status='stopped';sandbox.writeState(batchState);
 const batchPreview=methods.get('proxyConsole:previewNowhereBatch')();
-assert.equal(batchPreview.rows.find(r=>r.instanceId===batchFixture.id).targetVersion,'v3.5.0');
-assert.equal(batchPreview.versions.length,2);assert.equal(batchPreview.targetVersion,'v3.5.0');
-assert.equal(methods.get('proxyConsole:previewNowhereBatch')({targetVersion:'v3.4.0',preludeClientsReady:true}).targetVersion,'v3.4.0');
+const blockedBatchRow = batchPreview.rows.find(r=>r.instanceId===batchFixture.id);
+assert.equal(blockedBatchRow.targetVersion,'v3.6.1');
+assert.match(blockedBatchRow.reason,/UDP/);
+assert.throws(()=>methods.get('proxyConsole:prepareManagedNowhereAction')({instanceId:batchFixture.id,action:'upgrade',targetVersion:'v3.6.1'}),/UDP/);
+assert.equal(batchPreview.versions.length,2);assert.equal(batchPreview.targetVersion,'v3.6.1');
+assert.equal(methods.get('proxyConsole:previewNowhereBatch')({targetVersion:'v3.5.0',preludeClientsReady:true}).targetVersion,'v3.5.0');
 assert.throws(()=>methods.get('proxyConsole:startNowhereBatch')({requestId:require('crypto').randomUUID(),targetVersion:'v3.0.0'}),/最新两个/);
 const batchId=require('crypto').randomUUID();
-const preparedBatch=methods.get('proxyConsole:startNowhereBatch')({requestId:batchId});
+const preparedBatch=methods.get('proxyConsole:startNowhereBatch')({requestId:batchId,udpPeersReady:true});
 assert.equal(preparedBatch.specs.filter(s=>s.instanceId===batchFixture.id).length,1);
-assert.equal(preparedBatch.batch.done,false);assert.equal(preparedBatch.batch.targetVersion,'v3.5.0');
+assert.equal(preparedBatch.batch.done,false);assert.equal(preparedBatch.batch.targetVersion,'v3.6.1');
 assert.equal(methods.get('proxyConsole:getNowhereBatch')({batchId}).id,batchId);
 assert.throws(()=>methods.get('proxyConsole:startNowhereBatch')({requestId:require('crypto').randomUUID()}),/正在进行/);
 const batchSpec=preparedBatch.specs.find(s=>s.instanceId===batchFixture.id);
@@ -468,3 +471,22 @@ for (const format of ["raw", "base64", "anywhere"]) {
   assert.equal(link.trim(), coreNativeUri);
 }
 assert.equal(sandbox.nodeFingerprint(coreNode), sandbox.nodeFingerprint(legacyCoreNode));
+
+const upgradeFixture = {...managedInput, id:'nw-udp-upgrade01', version:'v3.5.0', morph:1, grade:'full', cipher:'chacha', tcpPort:52112, udpPort:0};
+const upgradeState = methods.get('proxyConsole:createManagedNowhereDraft')({input:upgradeFixture}).state;
+const upgradeInstance = upgradeState.managedInstances.find(item => item.id === upgradeFixture.id);
+upgradeInstance.status = 'stopped';
+const upgradeNode = upgradeState.nodes.find(item => item.id === upgradeInstance.nodeId);
+const pinnedUri = new URL(upgradeNode.uri);
+pinnedUri.searchParams.set('pin', 'c'.repeat(64));
+upgradeNode.uri = pinnedUri.toString();
+sandbox.writeState(upgradeState);
+const upgradeRequest = methods.get('proxyConsole:prepareManagedNowhereAction')({instanceId:upgradeFixture.id, action:'upgrade', targetVersion:'v3.6.1', udpPeersReady:true});
+const upgraded = methods.get('proxyConsole:recordManagedNowhereResult')({operationId:upgradeRequest.operationId, result:{ok:true, state:'inactive', morphSettings:{morph:1, grade:'full', cipher:'chacha'}}});
+assert.equal(upgraded.state.managedInstances.find(item => item.id === upgradeFixture.id).version, 'v3.6.1');
+const upgradedNode = upgraded.state.nodes.find(item => item.id === upgradeInstance.nodeId);
+const upgradedUri = new URL(upgradedNode.uri);
+assert.equal(upgradedUri.searchParams.get('grade'), 'full');
+assert.equal(upgradedUri.searchParams.get('cipher'), 'chacha');
+assert.equal(upgradedUri.searchParams.get('pin'), pinnedUri.searchParams.get('pin'));
+assert.equal(upgradedUri.hash, pinnedUri.hash);

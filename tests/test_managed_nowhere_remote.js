@@ -120,7 +120,7 @@ try {
       .replace("states[args[2]]='inactive'; return", "raise AssertionError('must not stop service'); return")
       .replace("states[args[2]]='active'; return", "raise AssertionError('must not start service'); return");
     const blockedScript = script.replace(stub, blockedStub);
-    const blocked = spawnSync('python3', ['-c', blockedScript, Buffer.from(JSON.stringify({ ...payload, targetVersion: 'v3.1.0' })).toString('base64')], { encoding: 'utf8' });
+    const blocked = spawnSync('python3', ['-c', blockedScript, Buffer.from(JSON.stringify({ ...payload, version: 'v3.1.0', targetVersion: 'v3.1.0' })).toString('base64')], { encoding: 'utf8' });
     assert.equal(blocked.status, 0, blocked.stderr);
     const blockedResult = parseManagedNowhereOutput(blocked.stdout);
     assert.equal(blockedResult.error, expectedError, blocked.stdout);
@@ -131,7 +131,7 @@ try {
 
   const retainedKey = 'c'.repeat(32);
   fs.writeFileSync(environmentPath, 'NOWHERE_PORTAL="portal://' + retainedKey + '@127.0.0.1:52077"\nNOWHERE_VERSION_VALUE="v3.1.0"\n');
-  const accepted = spawnSync('python3', ['-c', script.replace(stub, stub.replace('nowhere-v3.1.0', 'nowhere-v3.1.0')), Buffer.from(JSON.stringify({ ...payload, targetVersion: 'v3.1.0' })).toString('base64')], { encoding: 'utf8' });
+  const accepted = spawnSync('python3', ['-c', script.replace(stub, stub.replace('nowhere-v3.1.0', 'nowhere-v3.1.0')), Buffer.from(JSON.stringify({ ...payload, version: 'v3.1.0', targetVersion: 'v3.1.0' })).toString('base64')], { encoding: 'utf8' });
   assert.equal(accepted.status, 0, accepted.stderr);
   assert.equal(parseManagedNowhereOutput(accepted.stdout).ok, true, accepted.stdout);
   assert(fs.readFileSync(environmentPath, 'utf8').includes(retainedKey));

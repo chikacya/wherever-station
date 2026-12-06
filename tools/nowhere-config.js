@@ -1,4 +1,5 @@
 const { URL } = require('node:url');
+const { nowhereCapabilities } = require('./nowhere-capabilities');
 
 // Decode our managed EnvironmentFile metadata, not a client share URI.
 const fields = {
@@ -38,10 +39,11 @@ function decodeNowhereConfig(values) {
   input.udpCarrier ||= 'udp';
   input.dial4 ||= '';
   input.dial6 ||= '';
-  input.morph ||= '0';
   const portalQuery = new URL(values.NOWHERE_PORTAL || 'portal://localhost').searchParams;
-  input.cipher = portalQuery.get('cipher') || input.cipher || 'chacha';
-  input.grade = portalQuery.get('grade') || input.grade || 'full';
+  const compact = Boolean(values.NOWHERE_PORTAL && nowhereCapabilities(input.version).udpSocketExtension);
+  input.morph = portalQuery.get('morph') || (compact ? '1' : input.morph || '0');
+  input.cipher = portalQuery.get('cipher') || (compact && input.morph === '1' ? 'aes' : input.cipher || 'chacha');
+  input.grade = portalQuery.get('grade') || (compact && input.morph === '1' ? 'core' : input.grade || 'full');
   input.transportMemoryProfile ||= 'throughput';
   for (const field of ['port', 'tcpPort', 'udpPort', 'tls', 'rate', 'etar', 'vectorMux', 'morph', 'certificateDays']) input[field] = Number(input[field]);
   const managedNames = new Set(Object.values(fields).map((suffix) => 'NOWHERE_' + suffix + '_VALUE'));
@@ -61,10 +63,18 @@ function parseNowhereMorph(query) {
   return { morph: mode === '0' ? 0 : 1, grade };
 }
 
-function normalizeNowhereShareUri(uri) {
+function normalizeNowhereShareUri(uri, morphSettings) {
   if (!String(uri).startsWith('nowhere://')) return uri;
   try {
     const parsed = new URL(uri);
+    if (morphSettings?.morph === 1) {
+      if (parsed.searchParams.get('morph') === '1' && parsed.searchParams.get('grade') === morphSettings.grade
+          && parsed.searchParams.get('cipher') === morphSettings.cipher) return uri;
+      parsed.searchParams.set('morph', '1');
+      parsed.searchParams.set('grade', morphSettings.grade);
+      parsed.searchParams.set('cipher', morphSettings.cipher);
+      return parsed.toString();
+    }
     if (parseNowhereMorph(parsed.searchParams).grade !== 'core') return uri;
     if (parsed.searchParams.get('morph') === '1' && parsed.searchParams.get('grade') === 'core') return uri;
     parsed.searchParams.set('morph', '1');

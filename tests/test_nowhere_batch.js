@@ -21,15 +21,15 @@ console.log('Nowhere batch targets, skips, slow jobs and failure progress passed
 
 assert.equal(summarizeNowhereBatch({...batch,createdAt:new Date(Date.now()-180000).toISOString(),rows:[{phase:'queued'}]},()=>null).done,true);
 
-assert.equal(planNowhereBatch(state,[],true)[2].phase,'queued');
-assert.equal(planNowhereBatch(state)[2].targetVersion,'v3.5.0');
+assert.match(planNowhereBatch(state,[],true)[2].reason,/UDP/);
+assert.match(planNowhereBatch(state,[],false,undefined,true)[2].reason,/Prelude/);
+assert.equal(planNowhereBatch(state,[],true,undefined,true)[2].phase,'queued');
+assert.equal(planNowhereBatch(state)[2].targetVersion,'v3.6.1');
 const {nowhereBatchVersions}=require('../tools/nowhere-batch');
-assert.deepEqual(nowhereBatchVersions(),[{version:'v3.5.0',prerelease:false},{version:'v3.4.0',prerelease:false}]);
+assert.deepEqual(nowhereBatchVersions(),[{version:'v3.6.1',prerelease:false},{version:'v3.5.0',prerelease:false}]);
 assert.throws(()=>planNowhereBatch(state,[],true,'v3.0.1'),/最新两个/);
 assert.throws(()=>planNowhereBatch(state,[],true,'v2.2.1'),/最新两个/);
-assert.equal(planNowhereBatch(state,[],false,'v3.4.0')[2].phase,'skipped');
-assert(planNowhereBatch(state,[],false,'v3.4.0')[2].reason.includes('Prelude'));
-assert.equal(planNowhereBatch(state,[],true,'v3.4.0')[2].phase,'queued');
-assert.equal(planNowhereBatch(state,[],true,'v3.4.0')[2].targetVersion,'v3.4.0');
-const newer={...state,managedInstances:[{...state.managedInstances[2],version:'v3.5.0'}]};
-assert(planNowhereBatch(newer,[],true,'v3.4.0')[0].reason.includes('不降级'));
+assert.match(planNowhereBatch(state,[],false,'v3.5.0')[2].reason,/Prelude/);
+assert.equal(planNowhereBatch(state,[],true,'v3.5.0')[2].phase,'queued');
+const newer={...state,managedInstances:[{...state.managedInstances[2],version:'v3.6.1'}]};
+assert.match(planNowhereBatch(newer,[],true,'v3.5.0')[0].reason,/不降级/);

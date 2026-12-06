@@ -6,7 +6,7 @@ import shutil
 import socket
 import ssl
 import re
-from urllib.parse import urlencode, quote
+from urllib.parse import urlencode, quote, parse_qsl, urlsplit
 
 
 def environment_values(filename):
@@ -80,10 +80,17 @@ def certificate_details(values, state):
             endpoint_host = '[' + host + ']' if ':' in host else host
             uri = 'nowhere://' + quote(values.get('NOWHERE_KEY_VALUE', ''), safe='') + '@' + endpoint_host + ':' + str(port)
             options = {'morph': values.get('NOWHERE_MORPH_VALUE', '0')}
-            if values.get('NOWHERE_GRADE_VALUE') == 'core':
-                options['grade'] = 'core'
-            if values.get('NOWHERE_CIPHER_VALUE') == 'aes':
-                options['cipher'] = 'aes'
+            if version >= (3, 6, 0) and values.get('NOWHERE_PORTAL'):
+                service_options = dict(parse_qsl(urlsplit(values['NOWHERE_PORTAL']).query))
+                options['morph'] = service_options.get('morph', '1')
+                if options['morph'] == '1':
+                    options['grade'] = service_options.get('grade', 'core')
+                    options['cipher'] = service_options.get('cipher', 'aes')
+            else:
+                if values.get('NOWHERE_GRADE_VALUE') == 'core':
+                    options['grade'] = 'core'
+                if values.get('NOWHERE_CIPHER_VALUE') == 'aes':
+                    options['cipher'] = 'aes'
             uri += '?' + urlencode(options)
             inspected = run([P['binaryPath'], 'fingerprint', uri], 10)
             pin = inspected.stdout.strip()

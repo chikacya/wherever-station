@@ -22,18 +22,19 @@ class ExistingServiceScanTests(unittest.TestCase):
             bin_dir.mkdir()
             nowhere_env = root / "nowhere.env"
             nowhere_binary = bin_dir / "nowhere"
-            nowhere_binary.write_text("#!/bin/sh\nprintf 'nowhere 3.0.0\\n'\n", encoding="utf-8")
+            nowhere_binary.write_text("#!/bin/sh\nprintf 'nowhere 3.6.1\\n'\n", encoding="utf-8")
             nowhere_binary.chmod(nowhere_binary.stat().st_mode | stat.S_IXUSR)
             nowhere_env.write_text(
                 "\n".join([
-                    "NOWHERE_VERSION_VALUE='v3.0.0'",
+                    "NOWHERE_VERSION_VALUE='v3.6.1'",
+                    "NOWHERE_PORTAL='portal://" + "a" * 32 + "@0.0.0.0:2077?out=direct'",
                     "NOWHERE_PUBLIC_HOST_VALUE='nowhere.example.com'",
                     "NOWHERE_PORT_VALUE='2077'",
                     "NOWHERE_TCP_PORT_VALUE='2077'",
                     "NOWHERE_UDP_PORT_VALUE='2077'",
                     "NOWHERE_TCP_CARRIER_VALUE='tcp'",
                     "NOWHERE_UDP_CARRIER_VALUE='udp'",
-                    "NOWHERE_KEY_VALUE='secret value'",
+                    "NOWHERE_KEY_VALUE='" + "a" * 32 + "'",
                     "NOWHERE_NET_VALUE='mix'",
                     "NOWHERE_ALPN_VALUE='nw2'",
                 ]) + "\n",
@@ -91,7 +92,10 @@ class ExistingServiceScanTests(unittest.TestCase):
             self.assertTrue(nowhere["adoption"]["eligible"])
             self.assertEqual(nowhere["adoption"]["sourceUnit"], "nowhere.service")
             self.assertEqual(nowhere["adoption"]["sourceBinaryPath"], str(nowhere_binary.resolve()))
-            self.assertEqual(nowhere["adoption"]["input"]["key"], "secret value")
+            self.assertEqual(nowhere["adoption"]["input"]["key"], "a" * 32)
+            self.assertIn("grade=core&cipher=aes", nowhere["uri"])
+            self.assertEqual(nowhere["adoption"]["input"]["grade"], "core")
+            self.assertEqual(nowhere["adoption"]["input"]["cipher"], "aes")
             hysteria = next(item for item in document["candidates"] if item["protocol"] == "hysteria2")
             self.assertIn("pinSHA256=aabbccdd", hysteria["uri"])
             self.assertNotIn("insecure=1", hysteria["uri"])

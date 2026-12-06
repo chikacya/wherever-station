@@ -10,7 +10,7 @@ import types
 SOURCE=pathlib.Path(__file__).resolve().parents[1]/'tools/nowhere-binary-upgrade.py'
 
 class NW3UpgradeTransactionTest(unittest.TestCase):
-    def execute(self,running=False,fail_start=False,stale=False,prelude=False,ready=False,nw34=False,nw35=False,core_downgrade=False):
+    def execute(self,running=False,fail_start=False,stale=False,prelude=False,ready=False,nw34=False,nw35=False,core_downgrade=False,udp_upgrade=False,udp_ready=False):
         with tempfile.TemporaryDirectory(prefix='nw3-upgrade-') as tmp:
             binary=pathlib.Path(tmp)/'nowhere';env=pathlib.Path(tmp)/'nowhere.env';unit=pathlib.Path(tmp)/'unit.service'
             binary.write_text('old binary');unit.touch();old='NOWHERE_PORTAL="portal://'+'a'*32+'@localhost:2077?morph=0&out=direct"\nNOWHERE_VERSION_VALUE="v3.0.0"\n';env.write_text(old)
@@ -31,6 +31,10 @@ class NW3UpgradeTransactionTest(unittest.TestCase):
                 payload.update(version='v3.5.0',targetVersion='v3.4.0')
                 old=old.replace('v3.0.0','v3.5.0').replace('morph=0','morph=1&grade=core')
                 env.write_text(old)
+            if udp_upgrade:
+                payload.update(version='v3.5.0', targetVersion='v3.6.1', udpPeersReady=udp_ready)
+                old=old.replace('v3.0.0','v3.5.0').replace('morph=0','morph=1')
+                env.write_text(old)
             states=['active' if running else 'inactive'];calls=[];outputs=[];starts=[0]
             def run(args,timeout):
                 calls.append(args)
@@ -47,12 +51,13 @@ class NW3UpgradeTransactionTest(unittest.TestCase):
             with patch('os.geteuid',return_value=0),patch('time.sleep'):
                 try:exec(compile(tree,str(SOURCE),'exec'),globals)
                 except SystemExit:pass
-            if stale or core_downgrade or (fail_start and running) or (prelude and not ready):
+            if stale or core_downgrade or (fail_start and running) or (prelude and not ready) or (udp_upgrade and not udp_ready):
                 self.assertEqual(env.read_text(),old);self.assertEqual(binary.read_text(),'old binary')
             else:
                 self.assertIn('out=direct',env.read_text());self.assertEqual(binary.read_text(),'new binary')
                 if nw34:self.assertEqual(env.read_text(),old.replace('v3.2.0','v3.4.0'))
                 if nw35:self.assertEqual(env.read_text(),old.replace('v3.4.0','v3.5.0'))
+                if udp_upgrade:self.assertIn('morph=1&out=direct&grade=full&cipher=chacha',env.read_text())
 
             self.assertEqual(states[0],'active' if running else 'inactive')
             if stale or (prelude and not ready):self.assertFalse(any(cmd[0]=='systemctl' for cmd in calls))
@@ -83,3 +88,13 @@ class NW3UpgradeTransactionTest(unittest.TestCase):
         result,calls=self.execute(running=True,core_downgrade=True)
         self.assertEqual(result['error'],'core-version-required')
         self.assertFalse(any(cmd[0]=='systemctl' for cmd in calls))
+
+    def test_udp_wire_boundary_requires_confirmation_before_stop(self):
+        result,calls=self.execute(running=True,udp_upgrade=True)
+        self.assertEqual(result['error'],'udp-peers-required')
+        self.assertFalse(any(cmd[0]=='systemctl' for cmd in calls))
+
+    def test_udp_wire_upgrade_preserves_implicit_morph_defaults_and_rolls_back(self):
+        result,_=self.execute(running=True,udp_upgrade=True,udp_ready=True)
+        self.assertEqual(result['morphSettings'],{'morph':1,'grade':'full','cipher':'chacha'})
+        self.assertTrue(self.execute(running=True,udp_upgrade=True,udp_ready=True,fail_start=True)[0]['rolledBack'])

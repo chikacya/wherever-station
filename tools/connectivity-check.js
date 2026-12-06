@@ -21,7 +21,7 @@ function buildConnectivityCommand(input = {}) {
     preferredBinary,
     minimumNowhereVersion: minimumVersion,
   };
-  const script = String.raw`import base64,json,os,shutil,socket,subprocess,sys,tempfile,time,urllib.parse
+  const script = String.raw`import base64,json,os,re,shutil,socket,subprocess,sys,tempfile,time,urllib.parse
 P=json.loads(base64.b64decode(sys.argv[1],validate=True).decode())
 def emit(v): print("PCCONNECT\t1\t"+base64.b64encode(json.dumps(v,ensure_ascii=False,separators=(",",":")).encode()).decode())
 def run(args,timeout=10): return subprocess.run(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,timeout=timeout,check=False)
@@ -49,14 +49,23 @@ try:
  else:
   binary=executable("nowhere.service","nowhere",P.get("preferredBinary",""))
   if not binary: raise RuntimeError("client-binary-not-found")
+  version=run([binary,"--version"],5)
+  match=re.search(r"(?:v|version\s+)?(\d+)\.(\d+)\.(\d+)",version.stdout+version.stderr)
+  client_version=tuple(map(int,match.groups())) if match else ()
   if P.get("minimumNowhereVersion"):
-   import re
-   checked=run([binary,"--version"],5); match=re.search(r"(?:v|version\s+)?(\d+)\.(\d+)\.(\d+)",checked.stdout+checked.stderr)
    required=tuple(map(int,P["minimumNowhereVersion"].split(".")))
-   if not match or tuple(map(int,match.groups()))<required:
+   if client_version<required:
     reason = "client-grade-upgrade-required" if required >= (3,5,0) else "client-cipher-upgrade-required" if required >= (3,4,0) else "client-prelude-upgrade-required"
     raise RuntimeError(reason)
   uri=urllib.parse.urlsplit(P["uri"]); query=dict(urllib.parse.parse_qsl(uri.query,keep_blank_values=True)); query["in" if "in" in query else "socks"]="127.0.0.1:"+str(port)
+  if query.get("morph", "1") == "1":
+   # Station-generated URIs omit only the legacy Morph defaults.
+   if client_version >= (3,6,0):
+    query.setdefault("grade", "full")
+    query.setdefault("cipher", "chacha")
+   elif client_version:
+    if client_version < (3,5,0) and query.get("grade") == "full": query.pop("grade")
+    if client_version < (3,4,0) and query.get("cipher") == "chacha": query.pop("cipher")
   vector=urllib.parse.urlunsplit((uri.scheme,uri.netloc,uri.path,urllib.parse.urlencode(query),uri.fragment))
   process=subprocess.Popen([binary,vector],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
  ready=False
@@ -72,7 +81,7 @@ try:
  actual=next((line[3:].strip() for line in curl.stdout.splitlines() if line.startswith("ip=")),"")
  if not actual: raise RuntimeError("exit-ip-missing")
  expected=P.get("expectedIp","")
- version=run([binary,"version" if P["kind"]=="sing-box" else "--version"],5)
+ if P["kind"]=="sing-box": version=run([binary,"version"],5)
  emit({"ok":True,"https":True,"exitIpMatches":actual==expected if expected else None,"actualIp":actual[:64],"clientVersion":(version.stdout or version.stderr).splitlines()[0][:160]})
 except subprocess.TimeoutExpired: emit({"ok":False,"error":"probe-timeout"})
 except Exception as exc:

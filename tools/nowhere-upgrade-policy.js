@@ -4,4 +4,8 @@ function requiresPreludeConfirmation(instance, targetVersion) {
     && nowhereCapabilities(targetVersion).requiresAuthenticatedPrelude
     && !nowhereCapabilities(instance.version).requiresAuthenticatedPrelude);
 }
-module.exports = { requiresPreludeConfirmation };
+function requiresUdpConfirmation(instance, targetVersion) {
+  return Boolean(nowhereCapabilities(instance.version).udpSocketExtension)
+    !== Boolean(nowhereCapabilities(targetVersion).udpSocketExtension);
+}
+module.exports = { requiresPreludeConfirmation, requiresUdpConfirmation };

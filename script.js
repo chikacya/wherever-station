@@ -60,7 +60,7 @@ const DEFAULT_DEPLOYMENT_PRESETS = Object.freeze([
 const { planNowhereBatch, summarizeNowhereBatch, nowhereBatchVersions, resolveNowhereBatchVersion } = require(path.join(__dirname, "tools/nowhere-batch"));
 const NOWHERE_BATCHES = operationStore(path.join(__storageDir__, "nowhere-batches.json"));
 const { ajsonSupported, renderAjson, validateAjson, cleanAjsonSettings, ajsonProxy } = require(path.join(__dirname, "tools/anywhere-ajson"));
-const { requiresPreludeConfirmation } = require(path.join(__dirname, "tools/nowhere-upgrade-policy"));
+const { requiresPreludeConfirmation, requiresUdpConfirmation } = require(path.join(__dirname, "tools/nowhere-upgrade-policy"));
 const MANAGED_OPERATIONS = operationStore(path.join(__storageDir__, "nowhere-operations.json"));
 const MANAGED_SINGBOX_OPERATIONS = operationStore(path.join(__storageDir__, "singbox-operations.json"));
 const CERTIFICATE_OPERATIONS = operationStore(path.join(__storageDir__, "certificate-operations.json"));
@@ -1575,6 +1575,7 @@ function prepareManagedNowhereAction(params) {
     const capabilities = nowhereCapabilities(targetVersion);
     if (!capabilities.verified) throw new Error("请选择已通过适配验证的 Nowhere 版本");
     if (requiresPreludeConfirmation(instance, targetVersion) && params.preludeClientsReady !== true) throw new Error("请先确认 Morph TCP 客户端支持认证 Prelude（原生 Vector ≥3.1.0）后再升级");
+    if (requiresUdpConfirmation(instance, targetVersion) && params.udpPeersReady !== true) throw new Error("请先确认 UDP 转发链路兼容，或确认未使用 UDP 转发");
     if (capabilities.protocolGeneration !== nowhereCapabilities(instance.version).protocolGeneration) throw new Error("不支持跨主版本直接替换二进制");
     planManagedNowhere({ ...managedNowherePlanInput(instance, node), version: targetVersion, log: capabilities.eventLog ? instance.log : instance.log === "event" ? "info" : instance.log, extensionEnvironment: Object.fromEntries(Object.entries(instance.extensionEnvironment).filter(([key]) => capabilities.eventLog || key !== "NOW_REPORT_INTERVAL")) });
     if (capabilities.version === nowhereCapabilities(instance.version).version) throw new Error("实例已经是所选版本");
@@ -1586,7 +1587,7 @@ function prepareManagedNowhereAction(params) {
   const operationId = requestOperationId(params); const expiresAt = Date.now() + MANAGED_OPERATION_TTL_MS;
   retainOperation(MANAGED_OPERATIONS, operationId, { instanceId, machineId: machine.id, action, expiresAt, targetVersion, uri: plan.links.anywhere[0]?.uri || "" });
   for (const [id, operation] of MANAGED_OPERATIONS) if (operation.expiresAt < Date.now()) MANAGED_OPERATIONS.delete(id);
-  const commandInput = { ...plan, preludeClientsReady: params.preludeClientsReady === true, ...(targetVersion ? { targetVersion } : {}), sourceBinaryPath: instance.adoptionSourceBinary, sourceUnit: instance.adoptionSourceUnit, sourceWasEnabled: instance.adoptionSourceWasEnabled };
+  const commandInput = { ...plan, preludeClientsReady: params.preludeClientsReady === true, udpPeersReady: params.udpPeersReady === true, ...(targetVersion ? { targetVersion } : {}), sourceBinaryPath: instance.adoptionSourceBinary, sourceUnit: instance.adoptionSourceUnit, sourceWasEnabled: instance.adoptionSourceWasEnabled };
   return MANAGED_TASKS.prepare("nowhere", { schema: 1, operationId, expiresAt: new Date(expiresAt).toISOString(), instanceId, machineId: machine.id, clientId: machine.monitorClientId, action, command: buildManagedNowhereCommand(action, commandInput, instance.binarySource), plan: publicManagedNowherePlan(plan) });
 }
 function assertNoNowhereBatchTask(instanceId, requestId) {
@@ -1604,14 +1605,14 @@ function startNowhereBatch(params = {}) {
   if (!/^[a-f0-9-]{32,36}$/.test(id)) throw new Error("批量请求编号无效");
   if (NOWHERE_BATCHES.get(id)) throw new Error("此批量请求已提交，请查看进度，勿重复执行");
   const targetVersion=resolveNowhereBatchVersion(params.targetVersion);
-  const rows = planNowhereBatch(readState(), MANAGED_TASKS.list(), params.preludeClientsReady === true,targetVersion);
+  const rows = planNowhereBatch(readState(), MANAGED_TASKS.list(), params.preludeClientsReady === true, targetVersion, params.udpPeersReady === true);
   const batch = { id, targetVersion, createdAt: new Date().toISOString(), expiresAt: Date.now() + MANAGED_OPERATION_TTL_MS, rows };
   NOWHERE_BATCHES.set(id, batch);
   const specs = [];
   for (const row of rows) {
     if (row.phase !== "queued") continue;
     try {
-      const spec = prepareManagedNowhereAction({ instanceId: row.instanceId, action: "upgrade", targetVersion: row.targetVersion, preludeClientsReady: params.preludeClientsReady === true, requestId: crypto.randomUUID() });
+      const spec = prepareManagedNowhereAction({ instanceId: row.instanceId, action: "upgrade", targetVersion: row.targetVersion, preludeClientsReady: params.preludeClientsReady === true, udpPeersReady: params.udpPeersReady === true, requestId: crypto.randomUUID() });
       row.operationId = spec.operationId; row.phase = "prepared"; specs.push(spec);
     } catch (error) { row.phase = "skipped"; row.reason = cleanText(error.message, 240); }
     NOWHERE_BATCHES.set(id, batch);
@@ -1760,6 +1761,14 @@ function recordManagedNowhereResult(params) {
         instance.adoptionState = "staged";
       }
       else if (pending.action === "upgrade") {
+        if (requiresUdpConfirmation(instance, pending.targetVersion)) {
+          const settings = result.morphSettings;
+          if (settings?.morph === 1 && ["full", "core"].includes(settings.grade) && ["aes", "chacha"].includes(settings.cipher)) {
+            Object.assign(instance, { morph: 1, grade: settings.grade, cipher: settings.cipher });
+            const linkedNode = state.nodes.find(item => item.id === instance.nodeId);
+            if (linkedNode) linkedNode.uri = normalizeNowhereShareUri(linkedNode.uri, settings);
+          }
+        }
         if (nowhereCapabilities(pending.targetVersion).requiresAuthenticatedPrelude) delete instance.extensionEnvironment.NOW_UDP_DATA_BUF_SIZE;
         instance.version = nowhereCapabilities(pending.targetVersion).version;
         if (!nowhereCapabilities(instance.version).eventLog) {
@@ -1767,7 +1776,6 @@ function recordManagedNowhereResult(params) {
           delete instance.extensionEnvironment.NOW_REPORT_INTERVAL;
         }
         instance.status = result.state === "active" ? "running" : "stopped";
-        // A binary upgrade preserves the URI and its certificate and Morph settings.
       }
       else if (pending.action === "status") instance.status = result.state === "active" ? "running" : result.installed === false ? "failed" : "stopped";
       instance.lastError = "";
@@ -2133,7 +2141,7 @@ function load() {
   });
   server.registerRPC("proxyConsole:previewNowhereBatch", (params = {}) => {
     const versions=nowhereBatchVersions();const targetVersion=params.targetVersion || versions.find(item=>!item.prerelease)?.version || '';
-    return {versions,targetVersion,rows:targetVersion?planNowhereBatch(readState(),MANAGED_TASKS.list(),params.preludeClientsReady===true,targetVersion):[]};
+    return {versions,targetVersion,rows:targetVersion?planNowhereBatch(readState(),MANAGED_TASKS.list(),params.preludeClientsReady===true,targetVersion,params.udpPeersReady===true):[]};
   });
   server.registerRPC("proxyConsole:startNowhereBatch", startNowhereBatch);
   server.registerRPC("proxyConsole:getNowhereBatch", getNowhereBatch);

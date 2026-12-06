@@ -86,7 +86,7 @@ function validateAbsoluteFile(value, label) {
 }
 
 function resolveMorphCipher(input, morph) {
-  const cipher = oneOf(input.cipher, ["chacha", "aes"], "chacha", "Morph cipher");
+  const cipher = oneOf(input.cipher, ["chacha", "aes"], morph && versionAtLeast(input.version, 3, 6, 0) ? "aes" : "chacha", "Morph cipher");
   if (cipher === "aes" && (!morph || !nowhereCapabilities(input.version).morphCipher)) {
     throw new Error("AES-128-CTR 需要启用 Morph 并使用支持 AES 的 Nowhere 内核");
   }
@@ -94,7 +94,7 @@ function resolveMorphCipher(input, morph) {
 }
 
 function resolveMorphGrade(input, morph) {
-  const grade = oneOf(input.grade, ["full", "core"], "full", "Morph grade");
+  const grade = oneOf(input.grade, ["full", "core"], morph && versionAtLeast(input.version, 3, 6, 0) ? "core" : "full", "Morph grade");
   if (grade === "core" && (!morph || !nowhereCapabilities(input.version).morphGrade)) {
     throw new Error("Core Morph 需要启用 Morph 并使用支持该档位的 Nowhere 内核");
   }
@@ -112,14 +112,19 @@ function buildNW3ClientLink(input, scheme = "vector") {
   const cipher = resolveMorphCipher(input, morph);
   const grade = resolveMorphGrade(input, morph);
   const query = new URLSearchParams({ morph: String(morph) });
-  if (grade === "core") query.set("grade", grade);
-  if (cipher === "aes") query.set("cipher", cipher);
+  appendMorphOptions(query, input.version, morph, grade, cipher);
   if (scheme === "nowhere") query.set("net", carrier);
   else query.set("in", text(input.vectorSocks || "127.0.0.1:1080", "Vector ingress"));
   if (input.vectorSni && input.vectorSni !== "none") query.set("sni", text(input.vectorSni, "server name", 253));
   if (input.vectorPin && input.vectorPin !== "none") query.set("pin", text(input.vectorPin, "certificate pin", 64));
   const endpoint = scheme === "nowhere" ? `${host}:${port}` : `${host}/${carrierName(carrier === "tcp" ? input.tcpCarrier : input.udpCarrier, "any", carrier)}:${port}`;
   return `${scheme}://${key}@${endpoint}?${query}${scheme === "nowhere" ? "#" + encodeURIComponent(input.name || "Nowhere NW3") : ""}`;
+}
+
+function appendMorphOptions(query, version, morph, grade, cipher) {
+  const explicit = morph && versionAtLeast(version, 3, 6, 0);
+  if (explicit || grade === "core") query.set("grade", grade);
+  if (explicit || cipher === "aes") query.set("cipher", cipher);
 }
 
 function buildAnywhereLink(input) {
@@ -214,8 +219,7 @@ function planManagedNowhere(input = {}) {
   const certificateDays = integer(input.certificateDays ?? 825, "certificate validity", 1, 3650);
   const query = new URLSearchParams({ tls: String(tls) });
   query.set("morph", String(morph));
-  if (grade === "core") query.set("grade", grade);
-  if (cipher === "aes") query.set("cipher", cipher);
+  appendMorphOptions(query, version, morph, grade, cipher);
   if (dial4) query.set("dial4", dial4);
   if (dial6) query.set("dial6", dial6);
   if (!dial4 && !dial6 && dial !== "auto") query.set("dial", dial);

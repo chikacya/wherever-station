@@ -242,6 +242,7 @@ const MANAGED_ERROR = {
   "upgrade-failed": "升级失败，旧内核已保留或恢复",
   "shared-key-upgrade-required": "升级前请将共享密钥改为 32–64 字符小写十六进制，并同步所有客户端",
   "prelude-clients-required": "请先更新 Morph TCP 客户端并确认认证 Prelude 支持，远端未停止服务",
+  "udp-peers-required": "请先确认 UDP 转发链路兼容，或确认未使用 UDP 转发",
   "core-version-required": "当前使用 Core Morph，请先切回 Full 再降级",
   "client-grade-upgrade-required": "检测来源的 Nowhere 客户端不支持 Core Morph，请选择支持该档位的客户端",
   "client-cipher-upgrade-required": "检测来源的 Nowhere 客户端不支持 AES-128-CTR，请选择支持该算法的客户端",

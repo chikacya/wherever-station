@@ -1,4 +1,4 @@
-const { requiresPreludeConfirmation } = require('./nowhere-upgrade-policy');
+const { requiresPreludeConfirmation, requiresUdpConfirmation } = require('./nowhere-upgrade-policy');
 const { compatibilityCatalog, nowhereCapabilities, compareNowhereVersions } = require('./nowhere-capabilities');
 
 function nowhereBatchVersions() {
@@ -13,24 +13,28 @@ function resolveNowhereBatchVersion(value) {
   if(!versions.some(item=>item.version===version))throw new Error('批量更新仅支持最新两个已适配的 NW3 版本');
   return version;
 }
-function planNowhereBatch(state, tasks = [], preludeClientsReady = false, selectedVersion) {
+function planNowhereBatch(state, tasks = [], preludeClientsReady = false, selectedVersion, udpPeersReady = false) {
   const selected=resolveNowhereBatchVersion(selectedVersion);
   return state.managedInstances.filter(instance => instance.kind === 'nowhere').map(instance => {
     const capabilities = nowhereCapabilities(instance.version);
     const generation = capabilities.protocolGeneration;
     const targetVersion = generation===3 ? selected : '';
     const machine = state.machines.find(item => item.id === instance.machineId);
+    const udpConfirmationRequired = Boolean(targetVersion && capabilities.verified
+      && compareNowhereVersions(instance.version, targetVersion) < 0 && requiresUdpConfirmation(instance, targetVersion));
     let reason = '';
     if (['draft', 'validated'].includes(instance.status)) reason = '尚未部署';
     else if (!machine?.monitorClientId) reason = '宿主未绑定 Agent';
     else if (!targetVersion) reason = '没有已验证的同代际目标';
     else if (capabilities.version === targetVersion) reason = '已经是目标版本';
     else if (compareNowhereVersions(instance.version, targetVersion) > 0) reason = '当前版本更高，批量更新不降级';
+    else if (!capabilities.verified) reason = '当前版本尚未通过适配验证';
+    else if (udpConfirmationRequired && !udpPeersReady) reason = '需要确认 UDP 转发链路兼容，或确认未使用 UDP 转发';
     else if (requiresPreludeConfirmation(instance, targetVersion) && !preludeClientsReady) reason = '需要确认 Morph TCP 客户端支持认证 Prelude（原生 Vector ≥3.1.0）';
     else if (instance.adoptionState === 'staged') reason = '尚未切换接管';
     else if (tasks.some(task => task.instanceId === instance.id && !['completed', 'rejected'].includes(task.phase))) reason = '已有任务待完成或核对';
     return { instanceId: instance.id, name: instance.name, machineName: machine?.name || '未知宿主', currentVersion: instance.version,
-      targetVersion, phase: reason ? 'skipped' : 'queued', reason };
+      targetVersion, udpConfirmationRequired, phase: reason ? 'skipped' : 'queued', reason };
   });
 }
 

@@ -2,6 +2,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -515,12 +516,15 @@ def discover_nowhere(unit, candidates, reviews):
     network = "mix" if tcp_port and udp_port else "tcp" if tcp_port else "udp"
     name = f"{MACHINE_NAME} Nowhere"
     endpoint = f"{url_host(host)}:{tcp_port or udp_port}"
-    params = {"net": "tcp" if tcp_port else "udp", "morph": values.get("NOWHERE_MORPH_VALUE") or portal_query.get("morph") or "1"}
-    grade = portal_query.get("grade") or values.get("NOWHERE_GRADE_VALUE") or "full"
-    if grade == "core" and params["morph"] == "1":
-        params["grade"] = "core"
-    cipher = portal_query.get("cipher") or values.get("NOWHERE_CIPHER_VALUE") or "chacha"
-    if cipher != "chacha":
+    version_match = re.match(r"^v?3\.(\d+)\.\d+", version)
+    compact = bool(version_match and int(version_match.group(1)) >= 6 and portal)
+    morph = portal_query.get("morph", "1") if compact else values.get("NOWHERE_MORPH_VALUE") or portal_query.get("morph") or "1"
+    grade = portal_query.get("grade") or ("core" if compact else values.get("NOWHERE_GRADE_VALUE") or "full")
+    cipher = portal_query.get("cipher") or ("aes" if compact else values.get("NOWHERE_CIPHER_VALUE") or "chacha")
+    params = {"net": "tcp" if tcp_port else "udp", "morph": morph}
+    if morph == "1" and (compact or grade == "core"):
+        params["grade"] = grade
+    if morph == "1" and (compact or cipher != "chacha"):
         params["cipher"] = cipher
     uri = f"nowhere://{quote(key)}@{endpoint}?{query_string(params)}#{quote(name)}"
     tls_mode = values.get("NOWHERE_TLS_VALUE") or portal_query.get("tls") or "1"
@@ -566,9 +570,9 @@ def discover_nowhere(unit, candidates, reviews):
         "vectorSni": values.get("NOWHERE_VECTOR_SNI_VALUE") or "none",
         "vectorPin": values.get("NOWHERE_VECTOR_PIN_VALUE") or "none",
         "vectorMux": integer(values.get("NOWHERE_VECTOR_MUX_VALUE")),
-        "morph": integer(values.get("NOWHERE_MORPH_VALUE") or portal_query.get("morph") or ("1" if major_version == 3 else "0")),
-        "grade": grade,
-        "cipher": cipher,
+        "morph": integer(morph),
+        "grade": grade if morph == "1" else "full",
+        "cipher": cipher if morph == "1" else "chacha",
         "transportMemoryProfile": values.get("NOWHERE_TRANSPORT_MEMORY_PROFILE_VALUE") or values.get("NOW_TRANSPORT_MEMORY_PROFILE") or "throughput",
         "extensionEnvironment": {key_name: value for key_name, value in values.items() if key_name.startswith(("NOWHERE_", "NOW_")) and key_name not in managed_names},
     }

@@ -24,3 +24,4 @@ console.log("Nowhere release monitor tests passed");
 const transitionalReport = compatibilityReport([{ tag_name: "v2.2.0" }, { tag_name: "v2.2.1" }]);
 assert.equal(transitionalReport.pending.length, 0);
 assert.equal(transitionalReport.entries.length,0);
+assert.deepEqual(compatibilityReport([{tag_name:"v3.6.1"}, {tag_name:"v3.6.0"}]).entries.map(entry => entry.status), ["verified", "skipped"]);

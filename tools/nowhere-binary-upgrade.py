@@ -95,25 +95,44 @@ try:
             if separator:
                 parsed = shlex.split(raw, comments=False)
                 if len(parsed) == 1: values[name] = parsed[0]
-        if values.get('NOWHERE_VERSION_VALUE', P['version']).lstrip('v').split('.')[0] != '3':
-            raise RuntimeError('unsupported-version')
+        if values.get('NOWHERE_VERSION_VALUE', P['version']).lstrip('v') != P['version'].lstrip('v'):
+            raise RuntimeError('configuration-changed')
         portal = urllib.parse.urlsplit(values.get('NOWHERE_PORTAL', ''))
         key_pattern = r'[0-9a-f]{32}'
         if not re.fullmatch(key_pattern, urllib.parse.unquote(portal.username or '')):
             raise RuntimeError('shared-key-upgrade-required')
-        query = dict(urllib.parse.parse_qsl(portal.query))
-        if target_parts < (3, 5, 0) and query.get('grade') == 'core':
+        query_pairs = urllib.parse.parse_qsl(portal.query, keep_blank_values=True)
+        query = dict(query_pairs)
+        current_parts = tuple(int(part) for part in re.findall(r'\d+', P['version'])[:3])
+        current_udp_extension = current_parts >= (3, 6, 0)
+        target_udp_extension = target_parts >= (3, 6, 0)
+        udp_boundary = current_udp_extension != target_udp_extension
+        if udp_boundary and not P.get('udpPeersReady'):
+            raise RuntimeError('udp-peers-required')
+        morph = query.get('morph', '1')
+        grade = query.get('grade', 'core' if current_udp_extension else 'full')
+        cipher = query.get('cipher', 'aes' if current_udp_extension else 'chacha')
+        if morph == '1' and target_parts < (3, 5, 0) and grade == 'core':
             raise RuntimeError('core-version-required')
-        if target_parts < (3, 4, 0) and query.get('cipher') == 'aes':
+        if morph == '1' and target_parts < (3, 4, 0) and cipher == 'aes':
             raise RuntimeError('unsupported-version')
         if target_parts >= (3, 2, 0):
-            current_parts = tuple(int(part) for part in re.findall(r'\d+', P.get('version', ''))[:3])
             tcp_enabled = bool(portal.port) or any(segment.startswith('tcp') for segment in portal.path.split('/'))
-            if current_parts < (3, 2, 0) and portal.scheme == 'portal' and tcp_enabled and query.get('morph', '1') == '1' and not P.get('preludeClientsReady'):
+            if current_parts < (3, 2, 0) and portal.scheme == 'portal' and tcp_enabled and morph == '1' and not P.get('preludeClientsReady'):
                 raise RuntimeError('prelude-clients-required')
         next_hop = query.get('next', '')
         if next_hop and next_hop != 'none' and not re.fullmatch(key_pattern, urllib.parse.unquote(next_hop.split('@', 1)[0])):
             raise RuntimeError('next-key-upgrade-required')
+        if udp_boundary and morph == '1':
+            # Preserve omitted settings under the source binary's defaults.
+            preserved = [(name, value) for name, value in query_pairs if name not in ('grade', 'cipher')]
+            if target_parts >= (3, 5, 0):
+                preserved.append(('grade', grade))
+            if target_parts >= (3, 4, 0):
+                preserved.append(('cipher', cipher))
+            preserved_url = urllib.parse.urlunsplit(portal._replace(query=urllib.parse.urlencode(preserved)))
+            environment_text = re.sub(r'^NOWHERE_PORTAL=.*$', lambda _: 'NOWHERE_PORTAL=' + json.dumps(preserved_url),
+                                      environment_text, flags=re.MULTILINE)
     if target_parts >= (3, 2, 0):
         environment_text = re.sub(r'^NOW_UDP_DATA_BUF_SIZE=.*\n?', '', environment_text, flags=re.MULTILINE)
     replacement = 'NOWHERE_VERSION_VALUE="' + P['targetVersion'] + '"'
@@ -159,7 +178,8 @@ try:
         pass
     emit({'ok': True, 'state': active(P['unitName']), 'version': P['targetVersion'],
           'binaryVersion': version_text, 'rolledBack': False,
-          'logMigrated': log_migrated, 'reportIntervalRemoved': report_interval_removed})
+          'logMigrated': log_migrated, 'reportIntervalRemoved': report_interval_removed,
+          'morphSettings': {'morph': int(morph), 'grade': grade, 'cipher': cipher} if udp_boundary and morph == '1' else None})
 except Exception as exc:
     restored = not replaced
     try:
@@ -193,7 +213,7 @@ except Exception as exc:
     known = {
         'unsupported-architecture', 'release-not-found', 'release-asset-not-found', 'release-checksum-missing',
         'release-checksum-mismatch', 'binary-not-found', 'binary-version-mismatch',
-        'core-version-required', 'prelude-clients-required', 'configuration-changed', 'stop-failed', 'start-failed', 'shared-key-upgrade-required', 'next-key-upgrade-required',
+        'core-version-required', 'prelude-clients-required', 'udp-peers-required', 'configuration-changed', 'stop-failed', 'start-failed', 'shared-key-upgrade-required', 'next-key-upgrade-required',
     }
     error = str(exc) if str(exc) in known else 'upgrade-failed'
     stop(error, rolledBack=restored, state=active(P['unitName']))

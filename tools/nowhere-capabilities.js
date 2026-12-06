@@ -88,6 +88,7 @@ function nowhereCapabilities(version) {
     requiresAuthenticatedPrelude: adapter.generation === 3 && atLeast(normalized, "v3.2.0"),
     morphCipher: atLeast(normalized, "v3.4.0"),
     morphGrade: atLeast(normalized, "v3.5.0"),
+    udpSocketExtension: atLeast(normalized, "v3.6.0"),
     fadePrelude: adapter.generation === 3 && atLeast(normalized, "v3.0.1"),
   };
 }

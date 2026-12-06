@@ -117,11 +117,13 @@ function NowhereExtensionEditor({ value, onChange, capabilities }) {
 
 function NowhereMorphFields({ values, onPatch, capabilities }) {
   if (!capabilities.morph) return null;
+  const defaultGrade = capabilities.udpSocketExtension ? "core" : "full";
+  const defaultCipher = capabilities.udpSocketExtension ? "aes" : "chacha";
   return <>
     <Field label="Morph" hint="同一路径两端的 Morph 设置必须一致">
       <select value={values.morph || 0} onChange={event => {
         const morph = Number(event.target.value);
-        onPatch(morph ? { morph } : { morph, grade: "full", cipher: "chacha" });
+        onPatch(morph ? { morph, grade: defaultGrade, cipher: defaultCipher } : { morph, grade: "full", cipher: "chacha" });
       }}>
         <option value={0}>关闭</option>
         <option value={1}>开启</option>
@@ -129,16 +131,16 @@ function NowhereMorphFields({ values, onPatch, capabilities }) {
     </Field>
     {Number(values.morph) === 1 && capabilities.morphGrade &&
       <Field label="Morph 档位" hint="Core 仅掩码部分数据，两端需支持并选择同一档位">
-        <select value={values.grade || "full"} onChange={event => onPatch({ grade: event.target.value })}>
-          <option value="full">Full（默认）</option>
-          <option value="core">Core</option>
+        <select value={values.grade || defaultGrade} onChange={event => onPatch({ grade: event.target.value })}>
+          <option value="full">Full{defaultGrade === "full" ? "（默认）" : ""}</option>
+          <option value="core">Core{defaultGrade === "core" ? "（默认）" : ""}</option>
         </select>
       </Field>}
     {Number(values.morph) === 1 && capabilities.morphCipher &&
       <Field label="Morph 加密算法" hint="AES 需要客户端支持，且两端选择一致">
-        <select value={values.cipher || "chacha"} onChange={event => onPatch({ cipher: event.target.value })}>
-          <option value="chacha">ChaCha20（默认）</option>
-          <option value="aes">AES-128-CTR</option>
+        <select value={values.cipher || defaultCipher} onChange={event => onPatch({ cipher: event.target.value })}>
+          <option value="chacha">ChaCha20{defaultCipher === "chacha" ? "（默认）" : ""}</option>
+          <option value="aes">AES-128-CTR{defaultCipher === "aes" ? "（默认）" : ""}</option>
         </select>
       </Field>}
   </>;
@@ -239,6 +241,7 @@ function ManagedNowhereDeploy({ state, setState, clients, me, notify, persist, o
   const [batchTargetVersion,setBatchTargetVersion]=useState('');
   const batchPreviewRequest=useRef(0);
   const [batchPreludeReady, setBatchPreludeReady] = useState(false);
+  const [batchUdpReady, setBatchUdpReady] = useState(false);
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchSubmitting, setBatchSubmitting] = useState(false);
   const batchSubmitLock = useRef(false);
@@ -290,7 +293,7 @@ function ManagedNowhereDeploy({ state, setState, clients, me, notify, persist, o
   const [nowhereReleases, setNowhereReleases] = useState({
     loading: false,
     releases: NOWHERE_RELEASE_FALLBACK.map((tag) => ({ tag, publishedAt: "" })),
-    latest: latestStableNowhereRelease(NOWHERE_RELEASE_FALLBACK.map(tag=>({tag})))?.tag || "v3.5.0",
+    latest: latestStableNowhereRelease(NOWHERE_RELEASE_FALLBACK.map(tag=>({tag})))?.tag || "",
     stale: true,
     error: "",
   });
@@ -456,11 +459,12 @@ function ManagedNowhereDeploy({ state, setState, clients, me, notify, persist, o
     } finally { clearTimeout(timer); }
   };
   const selectNowhereRuntime = (selection) => {
+    const compactDefaults = nowhereVersionCapabilities(selection).udpSocketExtension;
     setForm((current) => ({
       ...current,
       binarySource: selection === "copy" ? "copy" : "download",
       version: selection === "copy" ? current.version : selection === "custom" ? "" : selection,
-      role: "portal", out: "direct", vectorMux: 0, grade: "full", cipher: "chacha", morph: selection.startsWith("v3.") ? 1 : 0,
+      role: "portal", out: "direct", vectorMux: 0, grade: compactDefaults ? "core" : "full", cipher: compactDefaults ? "aes" : "chacha", morph: selection.startsWith("v3.") ? 1 : 0,
     }));
     setPreview(null);
   };
@@ -481,11 +485,12 @@ function ManagedNowhereDeploy({ state, setState, clients, me, notify, persist, o
     if (!result.ok) throw new Error(MANAGED_ERROR[result.error] || result.error || "目标机操作失败");
     return { result, state: saved.state };
   };
-  const openBatch = async (ready = batchPreludeReady, targetVersion = batchTargetVersion) => {
+  const openBatch = async (ready = false, targetVersion = batchTargetVersion, udpReady = false) => {
     const request=++batchPreviewRequest.current;
+    setBatchPreludeReady(ready); setBatchUdpReady(udpReady);
     setBatchOpen(true); setBatchPreview(null);
     try {
-      const [latest, preview] = await Promise.all([rpc("proxyConsole:getNowhereBatch"), rpc("proxyConsole:previewNowhereBatch", { preludeClientsReady: ready, targetVersion })]);
+      const [latest, preview] = await Promise.all([rpc("proxyConsole:getNowhereBatch"), rpc("proxyConsole:previewNowhereBatch", { preludeClientsReady: ready, udpPeersReady: udpReady, targetVersion })]);
       if(request!==batchPreviewRequest.current)return;
       setBatch(Array.isArray(latest?.rows) ? latest : null); setBatchTargetVersion(preview.targetVersion || "");setBatchPreview(preview);
     } catch (error) { notify(error.message, true); }
@@ -495,7 +500,7 @@ function ManagedNowhereDeploy({ state, setState, clients, me, notify, persist, o
     const otp = operationOtp(); if (otp === null) return;
     batchSubmitLock.current = true; setBatchSubmitting(true);
     try {
-      const prepared = await rpc("proxyConsole:startNowhereBatch", { targetVersion:batchPreview.targetVersion, preludeClientsReady: batchPreludeReady, requestId: crypto.randomUUID() });
+      const prepared = await rpc("proxyConsole:startNowhereBatch", { targetVersion:batchPreview.targetVersion, preludeClientsReady: batchPreludeReady, udpPeersReady: batchUdpReady, requestId: crypto.randomUUID() });
       setBatch(prepared.batch); setBatchPreview(null);
       // Submit short authenticated jobs without waiting for their remote execution.
       // Backend observation and the durable batch record survive route changes.
@@ -660,12 +665,14 @@ function ManagedNowhereDeploy({ state, setState, clients, me, notify, persist, o
     const morphBoundary = instance.morph === 1 && currentCapabilities.morphWireGeneration !== targetCapabilities.morphWireGeneration;
     const message = `将“${instance.name}”切换到 ${targetVersion}？\n\n仅替换此托管实例的私有内核；运行实例会短暂停止，失败自动恢复旧版本。${morphBoundary ? "\n\n此实例已启用 Morph，目标版本使用不同的 Morph 传输格式。请先确认同一路径的 Portal、Anywhere/Vector 客户端及原生下一跳会同步升级；两代 Morph 没有自动回退。" : ""}`;
     const preludeBoundary = instance.role !== "egress" && instance.morph === 1 && instance.tcpPort > 0 && targetCapabilities.requiresAuthenticatedPrelude && !currentCapabilities.requiresAuthenticatedPrelude;
-    if (!confirm(message + (preludeBoundary ? "\n\n目标版本要求 Morph TCP 客户端支持认证 Prelude。请先更新并确认客户端兼容，否则连接将失败。确认客户端已准备？" : ""))) return;
+    const udpBoundary = Boolean(currentCapabilities.udpSocketExtension) !== Boolean(targetCapabilities.udpSocketExtension);
+    const udpWarning = udpBoundary ? "\n\n此升级跨越 UDP 转发格式。请确认未使用 UDP 转发，或同一路径的客户端、Portal 和 Egress 都将使用兼容的版本。" : "";
+    if (!confirm(message + (preludeBoundary ? "\n\n目标版本要求 Morph TCP 客户端支持认证 Prelude。请先更新并确认客户端兼容，否则连接将失败。确认客户端已准备？" : "") + udpWarning)) return;
     const otp = operationOtp(); if (otp === null) return;
     const busyKey = `nowhere:${instance.id}:${action}`; beginBusy(busyKey);
     setNowhereManager((current) => ({ ...current, loading: true }));
     try {
-      const done = await executeManaged("nowhere", instance.id, action, otp, morphBoundary ? "morph-peers-coordinated" : "", { targetVersion, preludeClientsReady: preludeBoundary });
+      const done = await executeManaged("nowhere", instance.id, action, otp, morphBoundary ? "morph-peers-coordinated" : "", { targetVersion, preludeClientsReady: preludeBoundary, udpPeersReady: udpBoundary });
       const updated = done.state.managedInstances.find((item) => item.id === instance.id) || { ...instance, version: targetVersion };
       setNowhereManager((current) => ({ ...current, instance: updated, loading: false, result: { ...current.result, ...done.result } }));
       notify(`${instance.name} 已切换到 ${targetVersion}`);
@@ -933,7 +940,8 @@ function ManagedNowhereDeploy({ state, setState, clients, me, notify, persist, o
       <p>批量更新已部署的 Nowhere 实例，可选择最新两个已适配版本。运行中的实例会短暂重启，已停止的实例保持停止。</p>
       {batchPreview && (!batch || batch.done) && <div className="form-grid"><Field wide label="批量更新目标版本" hint="默认选择稳定版；预发布版需手动选择。已是目标版本或版本更高的实例会跳过，不批量降级。"><select aria-label="批量更新目标版本" value={batchTargetVersion} disabled={batchSubmitting} onChange={event=>{setBatchTargetVersion(event.target.value);setBatchPreludeReady(false);void openBatch(false,event.target.value);}}>{!batchTargetVersion&&<option value="">请选择目标版本</option>}{(batchPreview.versions||[]).map(release=><option key={release.version} value={release.version}>{release.version}{release.prerelease?' · 预发布':' · 稳定版'}</option>)}</select></Field></div>}
       {batchPreview?.versions?.find(item=>item.version===batchTargetVersion)?.prerelease && (!batch || batch.done) && <p className="warning">预发布版需配合兼容的客户端使用。</p>}
-      {batchPreview && (!batch || batch.done) && <label className="output-toggle"><input type="checkbox" checked={batchPreludeReady} onChange={event => { const ready = event.target.checked; setBatchPreludeReady(ready); void openBatch(ready); }} />已确认客户端支持目标版本所需的 Morph TCP 功能；未确认时跳过需要客户端适配的实例</label>}
+      {batchPreview && (!batch || batch.done) && <label className="output-toggle"><input type="checkbox" checked={batchPreludeReady} onChange={event => { void openBatch(event.target.checked, batchTargetVersion, batchUdpReady); }} />已确认客户端支持目标版本所需的 Morph TCP 功能；未确认时跳过需要客户端适配的实例</label>}
+      {batchPreview?.rows.some(row => row.udpConfirmationRequired) && (!batch || batch.done) && <label className="output-toggle"><input type="checkbox" checked={batchUdpReady} onChange={event => { void openBatch(batchPreludeReady, batchTargetVersion, event.target.checked); }} />已确认未使用 UDP 转发，或相关客户端、Portal 和 Egress 都将使用兼容的版本</label>}
       {batch && (!batch.done || !batchPreview) && <p>本批次目标：{batch.targetVersion || batch.rows.find(row=>row.targetVersion)?.targetVersion}{isNowherePreview({tag:batch.targetVersion || batch.rows.find(row=>row.targetVersion)?.targetVersion})?' · 预发布':''}（运行中不可更改）</p>}
       {batchPreview && (!batch || batch.done) ? <>
         <p>计划更新 {batchPreview.rows.filter(row => row.phase === "queued").length} 个，跳过 {batchPreview.rows.filter(row => row.phase === "skipped").length} 个。远端检查不通过时会单独跳过或报告失败。</p>

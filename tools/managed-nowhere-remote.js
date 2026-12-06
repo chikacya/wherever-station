@@ -90,7 +90,7 @@ function buildManagedNowhereCommand(action, input, sourceMode = "download") {
     const current = nowhereCapabilities(plan.version);
     const target = nowhereCapabilities(targetVersion);
     if (!current.verified || !target.verified || current.protocolGeneration !== target.protocolGeneration) throw new Error("Nowhere major-version migration required or version is unverified");
-    return encodedCommand(lockExistingInstance(scriptFile("nowhere-binary-upgrade.py")), { ...payload, targetVersion, preludeClientsReady: input.preludeClientsReady === true });
+    return encodedCommand(lockExistingInstance(scriptFile("nowhere-binary-upgrade.py")), { ...payload, targetVersion, preludeClientsReady: input.preludeClientsReady === true, udpPeersReady: input.udpPeersReady === true });
   }
   if (["start", "stop", "restart"].includes(action)) {
     return encodedCommand(lockExistingInstance(scriptFile("nowhere-action.py")), { ...payload, action });

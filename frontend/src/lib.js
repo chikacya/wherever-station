@@ -150,7 +150,7 @@ export function normalizeNodeName(value) {
     return name;
   }
 }
-export const NOWHERE_RELEASE_FALLBACK = Object.freeze(["v3.6.1", "v3.5.0", "v3.4.0", "v3.2.0", "v3.1.0", "v3.0.1", "v3.0.0"]);
+export const NOWHERE_RELEASE_FALLBACK = Object.freeze(["v3.6.2", "v3.6.1", "v3.5.0", "v3.4.0", "v3.2.0", "v3.1.0", "v3.0.1", "v3.0.0"]);
 export function normalizeNowhereReleases(input) {
   const seen = new Set();
   return (Array.isArray(input) ? input : [])

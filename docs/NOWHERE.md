@@ -2,7 +2,7 @@
 
 [简体中文](NOWHERE.zh-CN.md)
 
-Wherever Station manages Nowhere without requiring `nowhere-sh`. It owns installation, configuration, service lifecycle, telemetry, certificates, and share URI generation for instances created through the plugin. Only NW3 is supported. New instances default to stable v3.6.1. NW2 adapters, management and migration have been removed. Historical records and backups are preserved.
+Wherever Station manages Nowhere without requiring `nowhere-sh`. It owns installation, configuration, service lifecycle, telemetry, certificates, and share URI generation for instances created through the plugin. Only NW3 is supported. New instances default to stable v3.6.2. NW2 adapters, management and migration have been removed. Historical records and backups are preserved.
 
 ## Continuous compatibility
 
@@ -66,11 +66,11 @@ Keep the page open during submission. Once submitted, Agent tasks continue indep
 
 Advanced settings expose fade/full8/low7 generation policies, independently of authentication capability. Existing explicit settings remain intact. Obsolete NOW_UDP_DATA_BUF_SIZE is removed for 3.2.0. Connectivity probes report an outdated native client separately from a server failure.
 
-## 3.6.1 upgrade boundary
+## 3.6 upgrade boundary
 
-Batch updates offer v3.6.1 and v3.5.0. v3.6.1 includes the Direct UDP fix, so the catalog skips v3.6.0. Before crossing the v3.6 UDP format boundary, confirm that you either do not forward UDP or that every client, Portal, and Egress on the path will use compatible versions. The boundary affects UDP forwarding over both TLS and QUIC. Batch updates skip instances awaiting confirmation.
+Batch updates offer v3.6.2 and v3.6.1. v3.6.1 includes the Direct UDP fix, so the catalog skips v3.6.0. Before crossing the v3.6 UDP format boundary, confirm that you either do not forward UDP or that every client, Portal, and Egress on the path will use compatible versions. The boundary affects UDP forwarding over both TLS and QUIC. Batch updates skip instances awaiting confirmation.
 
-New v3.6.1 instances default to Core and AES-128-CTR. Upgrades across the boundary preserve the effective Morph grade and cipher explicitly in the service configuration and managed share URI. Refresh the subscription to pick up those parameters. Subscription URLs and node certificate pins are preserved. When importing a compact upstream share URI, specify `grade` and `cipher` explicitly because omitted defaults depend on the runtime version.
+New v3.6.x instances default to Core and AES-128-CTR. Upgrades across the boundary preserve the effective Morph grade and cipher explicitly in the service configuration and managed share URI. Refresh the subscription to pick up those parameters. Subscription URLs and node certificate pins are preserved. When importing a compact upstream share URI, specify `grade` and `cipher` explicitly because omitted defaults depend on the runtime version.
 
 
 ## Prereleases
